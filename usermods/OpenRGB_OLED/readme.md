@@ -7,6 +7,9 @@ effect layout, network/status overlays, clock and screen-saver behavior, and
 configurable display settings. The dedicated ESP8266 build uses a 128x64
 SSD1306 OLED and retains E1.31 and DDP realtime LED streaming.
 
+This documented customization is specifically for a 4 MB ESP8266 D1 mini.
+ESP32 boards and builds are out of scope.
+
 The WLED-MM source is licensed under EUPL-1.2; its full license is included in
 `LICENSE`. The included 4LD font file retains its original Benji credit.
 
