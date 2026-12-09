@@ -248,6 +248,7 @@
 			case 7: return 'Analog';
 			case 8: return 'Analog inverted';
 			case 9: return 'Touch (switch)';
+			case 10: return 'PC Watt (OLED)';
 			default: return 'Disabled';
 		}
 	}
@@ -325,6 +326,15 @@
 			for (var si=0; si<switchSels.length; si++) {
 				sPSV(switchSels[si], switchVals[si], "data-preset");
 			}
+		} else if (+t === 10) {
+			buttonBlock.innerHTML = `
+				<div class="bh">Button ${i} - ${typeName}</div>
+				<div class="bs">Press to toggle the PC watt page on the OLED. Preset actions are not used.</div>
+				<input type="hidden" name="MP${b}" value="0">
+				<input type="hidden" name="ML${b}" value="0">
+				<input type="hidden" name="MD${b}" value="0">
+				<hr style="width:100%;margin:8px 0 0 0;">
+			`;
 		} else {
 			// pushbuttons: short (MP), long (ML) and double (MD) press
 			buttonBlock.innerHTML = `

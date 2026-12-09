@@ -259,7 +259,7 @@ function getOwnerName(o,t,n) {
 	return "UM #"+o;
 }
 function getBtnTypeName(t) {
-	var n=["None","Reserved","Push","Push Inv","Switch","PIR","Touch","Analog","Analog Inv","Touch Switch"];
+	var n=["None","Reserved","Push","Push Inv","Switch","PIR","Touch","Analog","Analog Inv","Touch Switch","PC Watt (OLED)"];
 	var label = n[t] || "?";
 	return 'Button <span style="font-size:10px;color:#888">'+label+'</span>';
 }

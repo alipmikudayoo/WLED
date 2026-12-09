@@ -105,6 +105,7 @@ bool isButtonPressed(uint8_t b)
       break;
     case BTN_TYPE_PUSH:
     case BTN_TYPE_SWITCH:
+    case BTN_TYPE_PC_WATT:
       if (digitalRead(pin) == LOW) return true;
       break;
     case BTN_TYPE_PUSH_ACT_HIGH:

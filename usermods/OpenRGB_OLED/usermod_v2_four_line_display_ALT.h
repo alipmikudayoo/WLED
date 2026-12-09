@@ -183,6 +183,26 @@ class FourLineDisplayUsermod : public Usermod {
     unsigned long lastRedraw = 0;
     unsigned long overlayUntil = 0;
 
+    enum : uint16_t { PC_WATT_UNAVAILABLE = 0xFFFF };
+    enum : uint32_t { PC_WATT_TIMEOUT_MS = 5000 };
+    enum : uint32_t { PC_WATT_BUTTON_DEBOUNCE_MS = 50 };
+    volatile uint8_t pcWattSequence = 0;
+    volatile uint16_t pcWattCpu = PC_WATT_UNAVAILABLE;
+    volatile uint16_t pcWattGpu = PC_WATT_UNAVAILABLE;
+    volatile uint16_t pcWattTotal = PC_WATT_UNAVAILABLE;
+    volatile uint32_t pcWattUpdatedAt = 0;
+    volatile bool pcWattReceived = false;
+    bool pcWattPageActive = false;
+    bool pcWattPageDirty = true;
+    bool pcWattRouteRegistered = false;
+    bool pcWattLastOffline = true;
+    uint16_t pcWattLastCpu = PC_WATT_UNAVAILABLE;
+    uint16_t pcWattLastGpu = PC_WATT_UNAVAILABLE;
+    uint16_t pcWattLastTotal = PC_WATT_UNAVAILABLE;
+    bool pcWattButtonCandidate[WLED_MAX_BUTTONS] = {};
+    bool pcWattButtonStable[WLED_MAX_BUTTONS] = {};
+    uint32_t pcWattButtonChangedAt[WLED_MAX_BUTTONS] = {};
+
     // Set to 2 or 3 to mark lines 2 or 3. Other values ignored.
     byte markLineNum = 255;
     byte markColNum = 255;
@@ -229,6 +249,11 @@ class FourLineDisplayUsermod : public Usermod {
     void releaseDisplay();
     void centerText(char* output, size_t outputSize, const char* text, uint8_t width);
     void setError(const char* text);
+    static bool parsePcWatt(const char* value, uint16_t& output);
+    void publishPcWatt(uint16_t cpu, uint16_t gpu, uint16_t total);
+    bool readPcWatt(uint16_t& cpu, uint16_t& gpu, uint16_t& total, uint32_t& updatedAt, bool& received) const;
+    void registerPcWattEndpoint();
+    void drawPcWattPage(uint32_t now);
 
     // some displays need this to properly apply contrast
     void setVcomh(bool highContrast);
@@ -413,6 +438,10 @@ class FourLineDisplayUsermod : public Usermod {
     uint16_t getId() {
       return USERMOD_ID_FOUR_LINE_DISP;
     }
+
+    void addToJsonInfo(JsonObject& root) override {
+      root["pcWattButton"] = true;
+    }
 };
 
 // strings to reduce flash memory usage (used more than twice)
@@ -522,6 +551,115 @@ void FourLineDisplayUsermod::setContrast(uint8_t contrast) {
   if (u8x8 == nullptr) return;
   u8x8->setContrast(contrast);
 }
+
+bool FourLineDisplayUsermod::parsePcWatt(const char* value, uint16_t& output) {
+  if (!value || !value[0]) return false;
+  if (value[0] == '-' && value[1] == '1' && value[2] == '\0') {
+    output = PC_WATT_UNAVAILABLE;
+    return true;
+  }
+
+  uint32_t whole = 0;
+  uint8_t fractional = 0;
+  bool decimalPoint = false;
+  bool hasFraction = false;
+  bool hasDigit = false;
+  for (size_t i = 0; value[i]; i++) {
+    const char digit = value[i];
+    if (digit == '.' && !decimalPoint) {
+      decimalPoint = true;
+      continue;
+    }
+    if (digit < '0' || digit > '9') return false;
+    hasDigit = true;
+    if (decimalPoint) {
+      if (hasFraction) return false;
+      fractional = digit - '0';
+      hasFraction = true;
+    } else {
+      whole = whole * 10 + (digit - '0');
+      if (whole > 6553) return false;
+    }
+  }
+
+  if (!hasDigit || (decimalPoint && !hasFraction)) return false;
+  const uint32_t tenths = whole * 10 + fractional;
+  if (tenths >= PC_WATT_UNAVAILABLE) return false;
+  output = static_cast<uint16_t>(tenths);
+  return true;
+}
+
+void FourLineDisplayUsermod::publishPcWatt(uint16_t cpu, uint16_t gpu, uint16_t total) {
+  pcWattSequence++;
+  pcWattCpu = cpu;
+  pcWattGpu = gpu;
+  pcWattTotal = total;
+  pcWattUpdatedAt = millis();
+  pcWattReceived = (cpu != PC_WATT_UNAVAILABLE || gpu != PC_WATT_UNAVAILABLE || total != PC_WATT_UNAVAILABLE);
+  pcWattSequence++;
+}
+
+bool FourLineDisplayUsermod::readPcWatt(uint16_t& cpu, uint16_t& gpu, uint16_t& total, uint32_t& updatedAt, bool& received) const {
+  const uint8_t before = pcWattSequence;
+  if (before & 1) return false;
+  cpu = pcWattCpu;
+  gpu = pcWattGpu;
+  total = pcWattTotal;
+  updatedAt = pcWattUpdatedAt;
+  received = pcWattReceived;
+  return before == pcWattSequence;
+}
+
+void FourLineDisplayUsermod::registerPcWattEndpoint() {
+  if (pcWattRouteRegistered) return;
+  server.on(F("/json/pcwatt"), HTTP_GET, [this](AsyncWebServerRequest *request) {
+    if (request->params() != 3) {
+      request->send(400, "text/plain", "expected c, g, t");
+      return;
+    }
+    AsyncWebParameter* cpuParam = request->getParam("c");
+    AsyncWebParameter* gpuParam = request->getParam("g");
+    AsyncWebParameter* totalParam = request->getParam("t");
+    if (!cpuParam || !gpuParam || !totalParam
+        || cpuParam->value().length() > 8 || gpuParam->value().length() > 8 || totalParam->value().length() > 8) {
+      request->send(400, "text/plain", "invalid watt values");
+      return;
+    }
+
+    char payload[64];
+    const int payloadLength = snprintf(payload, sizeof(payload), "%s,%s,%s",
+        cpuParam->value().c_str(), gpuParam->value().c_str(), totalParam->value().c_str());
+    if (payloadLength < 0 || static_cast<size_t>(payloadLength) >= sizeof(payload)) {
+      request->send(413, "text/plain", "payload too large");
+      return;
+    }
+
+    char* fields[3] = { payload, nullptr, nullptr };
+    uint8_t field = 1;
+    for (int i = 0; i < payloadLength; i++) {
+      if (payload[i] == ',') {
+        if (field >= 3) {
+          request->send(400, "text/plain", "invalid watt values");
+          return;
+        }
+        payload[i] = '\0';
+        fields[field++] = payload + i + 1;
+      }
+    }
+    uint16_t cpu = PC_WATT_UNAVAILABLE;
+    uint16_t gpu = PC_WATT_UNAVAILABLE;
+    uint16_t total = PC_WATT_UNAVAILABLE;
+    if (field != 3 || !parsePcWatt(fields[0], cpu) || !parsePcWatt(fields[1], gpu) || !parsePcWatt(fields[2], total)
+        || (cpu == PC_WATT_UNAVAILABLE && gpu == PC_WATT_UNAVAILABLE && total == PC_WATT_UNAVAILABLE)) {
+      request->send(400, "text/plain", "invalid watt values");
+      return;
+    }
+    publishPcWatt(cpu, gpu, total);
+    request->send(200, "text/plain", "ok");
+  });
+  pcWattRouteRegistered = true;
+}
+
 void FourLineDisplayUsermod::drawString(uint8_t col, uint8_t row, const char *string, bool ignoreLH) {
   if (!typeOK || !enabled) return;    // WLEDMM make sure the display is initialized before we try to draw on it
   if (u8x8 == nullptr || string == nullptr) return;
@@ -740,6 +878,7 @@ void FourLineDisplayUsermod::showTime() {
 // gets called once at boot. Do all initialization that doesn't depend on
 // network here
 void FourLineDisplayUsermod::setup() {
+  registerPcWattEndpoint();
   if (!enabled || type == NONE) return;
   if (type != SSD1306_64) {
     setError(PSTR("Unsupported display type"));
@@ -1033,6 +1172,15 @@ void FourLineDisplayUsermod::redraw_core(bool forceRedraw) {
     return;
   }
 
+  if (pcWattPageActive) {
+    drawPcWattPage(now);
+    return;
+  }
+  if (pcWattPageDirty) {
+    pcWattPageDirty = false;
+    forceRedraw = true;
+  }
+
   // Check if values which are shown on display changed from the last time.
   if (forceRedraw) {
     needRedraw = true;
@@ -1117,6 +1265,54 @@ void FourLineDisplayUsermod::redraw_core(bool forceRedraw) {
 
   // Fourth row
   showCurrentEffectOrPalette(knownMode, JSON_mode_names, 3); //Effect Mode info
+}
+
+void FourLineDisplayUsermod::drawPcWattPage(uint32_t now) {
+  uint16_t cpu, gpu, total;
+  uint32_t updatedAt;
+  bool received;
+  if (!readPcWatt(cpu, gpu, total, updatedAt, received)) return;
+
+  const bool offline = !received || (now - updatedAt > PC_WATT_TIMEOUT_MS);
+  if (!pcWattPageDirty && offline == pcWattLastOffline && cpu == pcWattLastCpu
+      && gpu == pcWattLastGpu && total == pcWattLastTotal) return;
+
+  pcWattPageDirty = false;
+  pcWattLastOffline = offline;
+  pcWattLastCpu = cpu;
+  pcWattLastGpu = gpu;
+  pcWattLastTotal = total;
+  wakeDisplay();
+  clear();
+
+  char line[LINE_BUFFER_SIZE];
+  if (offline) {
+    drawString(0, 0, "PC: OFFLINE");
+    drawString(0, lineHeight, "TOTAL: N/A");
+    drawString(0, lineHeight * 2, "CPU: N/A");
+    drawString(0, lineHeight * 3, "GPU: N/A");
+  } else {
+    drawString(0, 0, "PC WATT");
+    if (total == PC_WATT_UNAVAILABLE) {
+      drawString(0, lineHeight, "TOTAL: N/A");
+    } else {
+      snprintf_P(line, sizeof(line), PSTR("TOTAL: %u.%u W"), (unsigned)(total / 10), (unsigned)(total % 10));
+      drawString(0, lineHeight, line);
+    }
+    if (cpu == PC_WATT_UNAVAILABLE) {
+      drawString(0, lineHeight * 2, "CPU: N/A");
+    } else {
+      snprintf_P(line, sizeof(line), PSTR("CPU: %u.%u W"), (unsigned)(cpu / 10), (unsigned)(cpu % 10));
+      drawString(0, lineHeight * 2, line);
+    }
+    if (gpu == PC_WATT_UNAVAILABLE) {
+      drawString(0, lineHeight * 3, "GPU: N/A");
+    } else {
+      snprintf_P(line, sizeof(line), PSTR("GPU: %u.%u W"), (unsigned)(gpu / 10), (unsigned)(gpu % 10));
+      drawString(0, lineHeight * 3, line);
+    }
+  }
+  lastRedraw = now;
 }
 
 void FourLineDisplayUsermod::updateBrightness() {
@@ -1449,6 +1645,26 @@ void FourLineDisplayUsermod::sleepOrClock(bool sleepEnable) {
  */
 bool FourLineDisplayUsermod::handleButton(uint8_t b) {
   yield();
+  if (b >= buttons.size() || b >= WLED_MAX_BUTTONS) return false;
+  if (buttons[b].type == BTN_TYPE_PC_WATT) {
+    const uint32_t now = millis();
+    const bool pressed = isButtonPressed(b);
+    if (pressed != pcWattButtonCandidate[b]) {
+      pcWattButtonCandidate[b] = pressed;
+      pcWattButtonChangedAt[b] = now;
+    }
+    if (pcWattButtonStable[b] != pcWattButtonCandidate[b]
+        && now - pcWattButtonChangedAt[b] >= PC_WATT_BUTTON_DEBOUNCE_MS) {
+      pcWattButtonStable[b] = pcWattButtonCandidate[b];
+      if (pcWattButtonStable[b] && enabled && typeOK) {
+        pcWattPageActive = !pcWattPageActive;
+        pcWattPageDirty = true;
+        overlayUntil = 0;
+        nextUpdate = 0;
+      }
+    }
+    return true;
+  }
   if (!enabled
     || b // button 0 only
     || buttons[b].type == BTN_TYPE_SWITCH
