@@ -736,23 +736,27 @@ static_assert(WLED_MAX_BUSSES <= 32, "WLED_MAX_BUSSES exceeds hard limit");
 #endif
 
 // Defaults pins, type and counts to configure LED output
-#if defined(ESP8266) || defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C61) || defined(CONFIG_IDF_TARGET_ESP32P4)
-  #ifdef WLED_ENABLE_DMX
-    #define DEFAULT_LED_PIN 1
-    #warning "Compiling with DMX. The default LED pin has been changed to pin 1."
+#ifndef DEFAULT_LED_PIN
+  #if defined(ESP8266) || defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C61) || defined(CONFIG_IDF_TARGET_ESP32P4)
+    #ifdef WLED_ENABLE_DMX
+      #define DEFAULT_LED_PIN 1
+      #warning "Compiling with DMX. The default LED pin has been changed to pin 1."
+    #else
+      #define DEFAULT_LED_PIN 2    // GPIO2 (D4) on Wemos D1 mini compatible boards, safe to use on any board
+    #endif
   #else
-    #define DEFAULT_LED_PIN 2    // GPIO2 (D4) on Wemos D1 mini compatible boards, safe to use on any board
-  #endif
-#else
-  #if defined(WLED_USE_ETHERNET)
-    #define DEFAULT_LED_PIN 4    // GPIO4 seems to be a "safe bet" for all known ethernet boards (issue #5155)
-    //#warning "Compiling with Ethernet support. The default LED pin has been changed to pin 4."
-  #else
-    #define DEFAULT_LED_PIN 16   // aligns with GPIO2 (D4) on Wemos D1 mini32 compatible boards (if it is unusable it will be reassigned in WS2812FX::finalizeInit())
+    #if defined(WLED_USE_ETHERNET)
+      #define DEFAULT_LED_PIN 4    // GPIO4 seems to be a "safe bet" for all known ethernet boards (issue #5155)
+      //#warning "Compiling with Ethernet support. The default LED pin has been changed to pin 4."
+    #else
+      #define DEFAULT_LED_PIN 16   // aligns with GPIO2 (D4) on Wemos D1 mini32 compatible boards (if it is unusable it will be reassigned in WS2812FX::finalizeInit())
+    #endif
   #endif
 #endif
 #define DEFAULT_LED_TYPE TYPE_WS2812_RGB
+#ifndef DEFAULT_LED_COUNT
 #define DEFAULT_LED_COUNT 30
+#endif
 
 #define INTERFACE_UPDATE_COOLDOWN 1000 // time in ms to wait between websockets, alexa, and MQTT updates
 

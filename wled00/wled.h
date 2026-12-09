@@ -92,7 +92,9 @@
   #ifdef WLED_ENABLE_WPA_ENTERPRISE
     #include "wpa2_enterprise.h"
   #endif
+  #ifndef WLED_ARGBCONTROLLER_NO_MDNS
   #include <ESP8266mDNS.h>
+  #endif
   #include <ESPAsyncTCP.h>
   #include <LittleFS.h>
   extern "C"
@@ -339,7 +341,10 @@ WLED_GLOBAL uint16_t relayDelay _INIT(RELAY_DELAY); // delay in ms between switc
   constexpr uint8_t hardwareTX = 1;
 #endif
 
-WLED_GLOBAL char ntpServerName[33] _INIT("0.wled.pool.ntp.org");   // NTP server to use
+#ifndef WLED_NTP_SERVER_NAME
+  #define WLED_NTP_SERVER_NAME "0.wled.pool.ntp.org"
+#endif
+WLED_GLOBAL char ntpServerName[33] _INIT(WLED_NTP_SERVER_NAME);   // NTP server to use
 
 // WiFi CONFIG (all these can be changed via web UI, no need to set them here)
 WLED_GLOBAL std::vector<WiFiConfig> multiWiFi;
@@ -350,11 +355,15 @@ WLED_GLOBAL int8_t selectedWiFi  _INIT(0);
 WLED_GLOBAL byte apChannel       _INIT(6);                        // 2.4GHz WiFi AP channel (1-13)
 WLED_GLOBAL byte apHide          _INIT(0);                        // hidden AP SSID
 WLED_GLOBAL byte apBehavior      _INIT(AP_BEHAVIOR_BOOT_NO_CONN); // access point opens when no connection after boot by default
-  #ifdef ARDUINO_ARCH_ESP32
+#ifdef WLED_ARGBCONTROLLER_NO_WIFI_SLEEP
+WLED_GLOBAL bool noWifiSleep _INIT(true);
+#else
+ #ifdef ARDUINO_ARCH_ESP32
 WLED_GLOBAL bool noWifiSleep _INIT(true);                         // disabling modem sleep modes will increase heat output and power usage, but may help with connection issues
-  #else
+ #else
 WLED_GLOBAL bool noWifiSleep _INIT(false);
-  #endif
+ #endif
+#endif
 WLED_GLOBAL bool force802_3g _INIT(false);
 
 #ifdef SOC_WIFI_SUPPORT_5G

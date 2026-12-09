@@ -58,7 +58,9 @@ extern bool realtimeRespectLedMaps; // used in getMappedPixelIndex()
 extern byte realtimeMode;           // used in getMappedPixelIndex()
 
 /* Not used in all effects yet */
+#ifndef WLED_FPS
 #define WLED_FPS         42
+#endif
 #define FRAMETIME_FIXED  (1000/WLED_FPS)
 #define FRAMETIME        strip.getFrameTime()
 #if defined(ARDUINO_ARCH_ESP32)

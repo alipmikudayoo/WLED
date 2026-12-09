@@ -1,0 +1,8 @@
+{
+  "name": "OpenRGB_OLED",
+  "build": { "libArchive": false },
+  "dependencies": {
+    "U8g2": "^2.34.15",
+    "Wire": ""
+  }
+}

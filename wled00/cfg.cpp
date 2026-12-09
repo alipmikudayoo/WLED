@@ -160,6 +160,9 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
 
   JsonObject wifi = doc[F("wifi")];
   noWifiSleep = !(wifi[F("sleep")] | !noWifiSleep); // inverted
+#ifdef WLED_ARGBCONTROLLER_NO_WIFI_SLEEP
+  noWifiSleep = true;
+#endif
   //noWifiSleep = !noWifiSleep;
   CJSON(force802_3g, wifi[F("phy")]); //force phy mode g?
 #ifdef SOC_WIFI_SUPPORT_5G
@@ -415,7 +418,16 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
     for (JsonObject btn : hw_btn_ins) {
       uint8_t type = btn["type"] | BTN_TYPE_NONE;
       int8_t  pin  = btn["pin"][0] | -1;
-      if (pin > -1 && PinManager::allocatePin(pin, false, PinOwner::Button)) {
+      JsonArray hw_btn_ins_0_macros = btn["macros"];
+      uint8_t press       = hw_btn_ins_0_macros[0] | 0;
+      uint8_t longPress   = hw_btn_ins_0_macros[1] | 0;
+      uint8_t doublePress = hw_btn_ins_0_macros[2] | 0;
+      if (pin < 0 || type == BTN_TYPE_NONE || !PinManager::allocatePin(pin, false, PinOwner::Button)) {
+        buttons.emplace_back(-1, BTN_TYPE_NONE, press, longPress, doublePress);
+        if (++s >= WLED_MAX_BUTTONS) break;
+        continue;
+      }
+      if (pin > -1) {
         #ifdef ARDUINO_ARCH_ESP32
         // ESP32 only: check that analog button pin is a valid ADC gpio
         if ((type == BTN_TYPE_ANALOG) || (type == BTN_TYPE_ANALOG_INVERTED)) {
@@ -424,6 +436,8 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
             DEBUG_PRINTF_P(PSTR("PIN ALLOC error: GPIO%d for analog button #%d is not an analog pin!\n"), pin, s);
             PinManager::deallocatePin(pin, PinOwner::Button);
             pin = -1;
+            buttons.emplace_back(-1, BTN_TYPE_NONE, press, longPress, doublePress);
+            if (++s >= WLED_MAX_BUTTONS) break;
             continue;
           } else {
             analogReadResolution(12); // see #4040
@@ -434,6 +448,8 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
             DEBUG_PRINTF_P(PSTR("PIN ALLOC error: GPIO%d for touch button #%d is not a touch pin!\n"), pin, s);
             PinManager::deallocatePin(pin, PinOwner::Button);
             pin = -1;
+            buttons.emplace_back(-1, BTN_TYPE_NONE, press, longPress, doublePress);
+            if (++s >= WLED_MAX_BUTTONS) break;
             continue;
           }          
           //if touch pin, enable the touch interrupt on ESP32 S2 & S3
@@ -454,14 +470,11 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
             #endif
           }
         }
-        JsonArray hw_btn_ins_0_macros = btn["macros"];
-        uint8_t press       = hw_btn_ins_0_macros[0] | 0;
-        uint8_t longPress   = hw_btn_ins_0_macros[1] | 0;
-        uint8_t doublePress = hw_btn_ins_0_macros[2] | 0;
         buttons.emplace_back(pin, type, press, longPress, doublePress); // add button to vector
       }
       if (++s >= WLED_MAX_BUTTONS) break; // max buttons reached
     }
+    while (buttons.size() < WLED_MAX_BUTTONS) buttons.emplace_back(-1, BTN_TYPE_NONE);
   } else if (fromFS) {
     // new install/missing configuration (button 0 has defaults)
     // relies upon only being called once with fromFS == true, which is currently true.
@@ -477,7 +490,7 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
     for (size_t s = 0; s < WLED_MAX_BUTTONS && s < numPins; s++) {
       type = defTypes[s < numTypes ? s : numTypes - 1]; // use last known type to set current type if types less than pins
       if (type == BTN_TYPE_NONE || defPins[s] < 0 || !PinManager::allocatePin(defPins[s], false, PinOwner::Button)) {
-        if (buttons.size() == 0) buttons.emplace_back(-1, BTN_TYPE_NONE); // add disabled button to vector (so we have at least one button defined)
+        buttons.emplace_back(-1, BTN_TYPE_NONE);
         continue; // pin not available or invalid, skip configuring this GPIO
       }
       if (disablePullUp) {

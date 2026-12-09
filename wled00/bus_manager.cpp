@@ -914,8 +914,10 @@ void BusNetwork::resolveHostname() {
   if (WLEDNetwork.isConnected()) {
     IPAddress clnt;
     if (strlen(cmDNS) > 0) {
+      #ifndef WLED_ARGBCONTROLLER_NO_MDNS
       clnt = MDNS.queryHost(_hostname);
       if (clnt != IPAddress()) _client = clnt; // update client IP if not null
+      #endif
     }
     else {
       int timeout = 5000; // 5 seconds timeout

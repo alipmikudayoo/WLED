@@ -164,7 +164,9 @@ void WLED::loop()
 
   yield();
 #ifdef ESP8266
+#ifndef WLED_ARGBCONTROLLER_NO_MDNS
   MDNS.update();
+#endif
 #endif
 
   //millis() rolls over every 50 days
@@ -942,6 +944,7 @@ void WLED::initInterfaces()
 #endif
 
   // Set up mDNS responder:
+#ifndef WLED_ARGBCONTROLLER_NO_MDNS
   if (strlen(cmDNS) > 0) {
     // "end" must be called before "begin" is called a 2nd time
     // see https://github.com/esp8266/Arduino/issues/7213
@@ -953,6 +956,7 @@ void WLED::initInterfaces()
     MDNS.addService("wled", "tcp", 80);
     MDNS.addServiceTxt("wled", "tcp", "mac", escapedMac.c_str());
   }
+#endif
   server.begin();
 
   if (udpPort > 0 && udpPort != ntpLocalPort) {

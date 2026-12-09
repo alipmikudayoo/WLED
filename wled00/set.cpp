@@ -134,6 +134,9 @@ void handleSettingsSet(AsyncWebServerRequest *request, byte subPage)
 
     force802_3g = request->hasArg(F("FG"));
     noWifiSleep = request->hasArg(F("WS"));
+#ifdef WLED_ARGBCONTROLLER_NO_WIFI_SLEEP
+    noWifiSleep = true;
+#endif
     #ifdef SOC_WIFI_SUPPORT_5G
     if (request->hasArg(F("BM"))) {
       int bm = request->arg(F("BM")).toInt();
