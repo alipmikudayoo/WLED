@@ -15,6 +15,23 @@ A fast and feature-rich firmware for ESP32 microcontrollers to control addressab
 
 Originally created by [Aircoookie](https://github.com/Aircoookie), now maintained by a community of contributors.
 
+## This branch: ESP8266 OpenRGB OLED
+
+This branch includes a custom build specifically for a 4 MB ESP8266 D1 mini;
+the customization is not for ESP32 boards. It is configured for a 128x64
+SSD1306 OLED (SDA GPIO4/D2, SCL GPIO5/D1) and a 20-pixel ARGB strip on
+GPIO14/D5, while retaining E1.31 and DDP realtime LED streaming.
+
+The FourLineDisplay OLED usermod adds an optional **PC Watt (OLED)** button
+type. When selected for a configured physical button, it toggles a page with
+CPU, GPU, and total power. The page shows `PC: OFFLINE` after five seconds
+without telemetry. A Windows companion script reads HWiNFO Shared Memory and
+sends updates to WLED; total power is shown only when HWiNFO exposes a
+system-power sensor.
+
+See [`usermods/OpenRGB_OLED/readme.md`](usermods/OpenRGB_OLED/readme.md) for
+hardware setup, the sender instructions, endpoint details, and build commands.
+
 ## 🤝 Contributing
 
 Want to help improve WLED? Awesome! Please skim [CONTRIBUTING.md](CONTRIBUTING.md) first - it covers how we like PRs and issues to look, including our take on AI-assisted contributions.
